@@ -204,11 +204,47 @@ app.post('/api/upload', requireAuth, upload.single('file'), async (req, res) => 
 
 app.get('/api/messages/:u1/:u2', requireAuth, async (req, res) => {
   const roomId = getRoomId(req.params.u1, req.params.u2);
+  const viewer = req.auth.username.toLowerCase();
+  const now = new Date();
+
   const msgs = await Message.find({
     roomId,
-    $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }]
+    $or: [
+      { sender: viewer, $or: [{ senderExpiresAt: null }, { senderExpiresAt: { $gt: now } }] },
+      { recipient: viewer, $or: [{ recipientExpiresAt: null }, { recipientExpiresAt: { $gt: now } }] }
+    ]
   }).sort({ createdAt: 1 });
+
   res.json(msgs);
+});
+
+// Start recipient countdowns when the recipient opens the chat
+app.post('/api/messages/read/:peer', requireAuth, async (req, res) => {
+  const viewer = req.auth.username.toLowerCase();
+  const peer = req.params.peer.toLowerCase();
+  const roomId = getRoomId(viewer, peer);
+
+  const unread = await Message.find({
+    roomId,
+    sender: peer,
+    recipient: viewer,
+    life: { $gt: 0 },
+    recipientExpiresAt: null
+  });
+
+  const now = Date.now();
+  const updates = [];
+
+  for (const m of unread) {
+    const recipientExpiresAt = new Date(now + m.life * 1000);
+    const senderEnd = m.senderExpiresAt ? m.senderExpiresAt.getTime() : 0;
+    m.recipientExpiresAt = recipientExpiresAt;
+    m.cleanupAt = new Date(Math.max(senderEnd, recipientExpiresAt.getTime()) + 5000);
+    await m.save();
+    updates.push({ id: m._id, recipientExpiresAt });
+  }
+
+  res.json({ updates });
 });
 
 app.delete('/api/messages/:id/view-once', requireAuth, async (req, res) => {
@@ -434,10 +470,22 @@ io.on('connection', (socket) => {
     const r = recipient.toLowerCase();
     const roomId = getRoomId(s, r);
     const ttl = Number(life) || 0;
-    const expiresAt = ttl > 0 ? new Date(Date.now() + ttl * 1000) : null;
+    const now = Date.now();
+
+    const senderExpiresAt = ttl > 0 ? new Date(now + ttl * 1000) : null;
+    // Keep unread timed messages in MongoDB for up to 30 days until recipient opens them
+    const cleanupAt = ttl > 0 ? new Date(now + Math.max(ttl * 1000, 30 * 24 * 60 * 60 * 1000)) : null;
 
     const saved = await Message.create({
-      roomId, sender: s, recipient: r, text, life: ttl, expiresAt, attach: attach || null
+      roomId,
+      sender: s,
+      recipient: r,
+      text,
+      life: ttl,
+      senderExpiresAt,
+      recipientExpiresAt: null,
+      cleanupAt,
+      attach: attach || null
     });
 
     io.to(r).to(s).to(roomId).emit('receive_message', saved);

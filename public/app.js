@@ -74,21 +74,39 @@ socket.on('receive_message', async (msg) => {
   }
   const c = state.chats[chatId];
   const plainText = await e2ee.decrypt(msg.text, state.user, chatId);
+  const isOpenNow = chatId === state.activeId && state.tab === 'chats' && $('#app').classList.contains('chat-open');
+
   const m = {
-    id: msg._id, from: chatId, text: plainText, time: nowTime(),
-    life: msg.life, attach: msg.attach,
-    expiresAt: msg.expiresAt ? new Date(msg.expiresAt).getTime() : null
+    id: msg._id,
+    from: chatId,
+    text: plainText,
+    time: nowTime(),
+    life: msg.life,
+    attach: msg.attach,
+    expiresAt: msg.recipientExpiresAt ? new Date(msg.recipientExpiresAt).getTime() : null,
+    unopened: msg.life > 0 && !msg.recipientExpiresAt
   };
   c.messages.push(m);
   c.stat.recv++;
-  if (chatId === state.activeId && state.tab === 'chats') {
+
+  if (isOpenNow) {
     $('#feed').insertAdjacentHTML('beforeend', msgHTML(m, c));
-    if (m.expiresAt) updateMsgEl($('#m-' + m.id), m);
     $('#feed').scrollTop = $('#feed').scrollHeight;
+    if (m.unopened) {
+      api(`/api/messages/read/${chatId}`, 'POST').then(({ updates }) => {
+        const hit = updates?.find(u => String(u.id) === String(m.id));
+        if (hit) {
+          m.expiresAt = new Date(hit.recipientExpiresAt).getTime();
+          m.unopened = false;
+          renderFeed();
+        }
+      }).catch(() => {});
+    }
   }
   if (state.settings.sound && !c.muted) beep();
   renderList();
 });
+
 socket.on('policy_updated', (pol) => {
   if (!pol) return;
   store.set('whisper.policy', pol);
@@ -789,9 +807,14 @@ const freeMsg = m => { if (m.attach?.url?.startsWith('blob:')) URL.revokeObjectU
 
 function msgHTML(m, c) {
   const mine = m.from === 'me';
-  const ttl = m.expiresAt
-    ? `<span class="ttl"><svg class="ring" viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="prg" cx="10" cy="10" r="8"/></svg><b>${fmtLife(Math.max(0, Math.ceil((m.expiresAt - Date.now()) / 1000)))}</b></span>`
-    : '<span class="ttl perm">kept</span>';
+  let ttl;
+  if (m.expiresAt) {
+    ttl = `<span class="ttl"><svg class="ring" viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="prg" cx="10" cy="10" r="8"/></svg><b>${fmtLife(Math.max(0, Math.ceil((m.expiresAt - Date.now()) / 1000)))}</b></span>`;
+  } else if (m.unopened && m.life > 0) {
+    ttl = `<span class="ttl"><b>${fmtLife(m.life)}</b></span>`;
+  } else {
+    ttl = '<span class="ttl perm">kept</span>';
+  }
   return `<div class="msg ${mine ? 'mine' : 'theirs'}" id="m-${m.id}">
     ${mine ? '' : avatar(c.name, '', 'sm')}
     <div class="bubble">
@@ -1003,16 +1026,33 @@ function selectChat(id) {
   api(`/api/messages/${state.user}/${id}`).then(async msgs => {
     const c = state.chats[id];
     if (!c) return;
-    c.messages = await Promise.all(msgs.map(async m => ({
-      id: m._id,
-      from: m.sender === state.user ? 'me' : m.sender,
-      text: await e2ee.decrypt(m.text, state.user, id),
-      time: new Date(m.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-      life: m.life,
-      attach: m.attach,
-      expiresAt: m.expiresAt ? new Date(m.expiresAt).getTime() : null
-    })));
+    c.messages = await Promise.all(msgs.map(async m => {
+      const mine = m.sender === state.user;
+      const exp = mine ? m.senderExpiresAt : m.recipientExpiresAt;
+      return {
+        id: m._id,
+        from: mine ? 'me' : m.sender,
+        text: await e2ee.decrypt(m.text, state.user, id),
+        time: new Date(m.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+        life: m.life,
+        attach: m.attach,
+        expiresAt: exp ? new Date(exp).getTime() : null,
+        unopened: !mine && m.life > 0 && !m.recipientExpiresAt
+      };
+    }));
     if (state.activeId === id) renderFeed();
+
+    if (c.messages.some(m => m.unopened)) {
+      const { updates } = await api(`/api/messages/read/${id}`, 'POST');
+      updates?.forEach(u => {
+        const local = c.messages.find(x => String(x.id) === String(u.id));
+        if (local) {
+          local.expiresAt = new Date(u.recipientExpiresAt).getTime();
+          local.unopened = false;
+        }
+      });
+      if (state.activeId === id) renderFeed();
+    }
   }).catch(() => {});
 }
 $('#chat-list').addEventListener('click', e => {
