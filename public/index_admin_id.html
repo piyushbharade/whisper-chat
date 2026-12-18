@@ -291,8 +291,9 @@
               <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>
               <span id="timer-badge">10s</span>
             </button>
-            <button class="icon-btn" data-demo="Voice calls aren't part of this demo" title="Voice call"><svg class="ic" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></button>
-            <button class="icon-btn" data-demo="Video calls aren't part of this demo" title="Video call"><svg class="ic" viewBox="0 0 24 24"><path d="m23 7-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></button>
+            <button type="button" class="icon-btn" onclick="startCall('audio')" title="Voice call"><svg class="ic" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></button>
+            <button type="button" class="icon-btn" onclick="startCall('video')" title="Video call"><svg class="ic" viewBox="0 0 24 24"><path d="m23 7-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></button>
+
           </div>
         </header>
 
@@ -574,5 +575,18 @@
   <div class="toast" id="toast" role="status"></div>
   <script src="/socket.io/socket.io.js"></script>
   <script src="app.js"></script>
+
+  <div id="call-modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.88); z-index:9999; align-items:center; justify-content:center; flex-direction:column; color:#fff; font-family:inherit;">
+  <div id="call-status" style="margin-bottom:14px; font-size:18px; font-weight:600;">Calling...</div>
+  <div style="display:flex; gap:16px; flex-wrap:wrap; justify-content:center; max-width:90vw;">
+    <video id="remote-video" autoplay playsinline style="width:420px; max-width:85vw; border-radius:14px; background:#000;"></video>
+    <video id="local-video" autoplay muted playsinline style="width:180px; border-radius:12px; background:#1e293b; border:2px solid #0f766e;"></video>
+  </div>
+  <div style="margin-top:20px; display:flex; gap:12px;">
+    <button id="btn-accept-call" onclick="acceptIncomingCall()" style="display:none; padding:10px 22px; border:none; border-radius:10px; background:#0f766e; color:#fff; font-weight:600; cursor:pointer;">Accept</button>
+    <button onclick="endCall(true)" style="padding:10px 22px; border:none; border-radius:10px; background:#dc2626; color:#fff; font-weight:600; cursor:pointer;">End Call</button>
+  </div>
+</div>
+
 </body>
 </html>

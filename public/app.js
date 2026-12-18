@@ -1490,3 +1490,123 @@ $('#logout-btn').addEventListener('click', () => logout());
 $('#logout-btn-2').addEventListener('click', () => logout());
 
 showAuth('login');
+// --- Minimal WebRTC Audio / Video Calling ---
+let peerConnection = null;
+let localStream = null;
+let pendingOffer = null;
+let activeCallRoom = null;
+
+const rtcConfig = {
+  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+};
+
+function getCurrentCallRoom() {
+  const me = (state.user || '').toLowerCase();
+  const peer = (state.activeId || '').toLowerCase();
+  if (!me || !peer) return '';
+  return [me, peer].sort().join('__');
+}
+
+
+
+async function createPeer(roomId, callType) {
+  localStream = await navigator.mediaDevices.getUserMedia({
+    audio: true,
+    video: callType === 'video',
+  });
+  document.getElementById('local-video').srcObject = localStream;
+
+  const pc = new RTCPeerConnection(rtcConfig);
+  localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+
+  pc.ontrack = (event) => {
+    document.getElementById('remote-video').srcObject = event.streams[0];
+  };
+
+  pc.onicecandidate = (event) => {
+    if (event.candidate) {
+      socket.emit('call_ice_candidate', { roomId, candidate: event.candidate });
+    }
+  };
+  return pc;
+}
+
+window.startCall = async function (callType = 'video') {
+  const roomId = getCurrentCallRoom();
+  if (!roomId || roomId === '__') return alert('Open a chat first to start a call.');
+  activeCallRoom = roomId;
+
+  document.getElementById('call-modal').style.display = 'flex';
+  document.getElementById('call-status').textContent = `Calling (${callType})...`;
+  document.getElementById('btn-accept-call').style.display = 'none';
+
+  peerConnection = await createPeer(roomId, callType);
+  const offer = await peerConnection.createOffer();
+  await peerConnection.setLocalDescription(offer);
+
+  socket.emit('call_offer', { roomId, offer, callType });
+};
+
+window.acceptIncomingCall = async function () {
+  if (!pendingOffer) return;
+  const { roomId, offer, callType } = pendingOffer;
+  activeCallRoom = roomId;
+
+  document.getElementById('btn-accept-call').style.display = 'none';
+  document.getElementById('call-status').textContent = `Connected (${callType})`;
+
+  peerConnection = await createPeer(roomId, callType);
+  await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+  const answer = await peerConnection.createAnswer();
+  await peerConnection.setLocalDescription(answer);
+
+  socket.emit('call_answer', { roomId, answer });
+  pendingOffer = null;
+};
+
+window.endCall = function (notifyPeer = false) {
+  if (notifyPeer && activeCallRoom) {
+    socket.emit('call_end', { roomId: activeCallRoom });
+  }
+  if (peerConnection) {
+    peerConnection.close();
+    peerConnection = null;
+  }
+  if (localStream) {
+    localStream.getTracks().forEach((t) => t.stop());
+    localStream = null;
+  }
+  document.getElementById('remote-video').srcObject = null;
+  document.getElementById('local-video').srcObject = null;
+  document.getElementById('call-modal').style.display = 'none';
+  activeCallRoom = null;
+  pendingOffer = null;
+};
+
+// Socket.IO signaling listeners
+socket.on('call_incoming', ({ from, roomId, offer, callType }) => {
+  pendingOffer = { roomId, offer, callType };
+  activeCallRoom = roomId;
+  document.getElementById('call-modal').style.display = 'flex';
+  document.getElementById('call-status').textContent = `Incoming ${callType} call from ${from}`;
+  document.getElementById('btn-accept-call').style.display = 'inline-block';
+});
+
+socket.on('call_answered', async ({ answer }) => {
+  if (peerConnection) {
+    await peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
+    document.getElementById('call-status').textContent = 'Connected';
+  }
+});
+
+socket.on('call_ice_candidate', async ({ candidate }) => {
+  if (peerConnection && candidate) {
+    try {
+      await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+    } catch (e) {
+      console.warn('ICE error:', e);
+    }
+  }
+});
+
+socket.on('call_ended', () => endCall(false));

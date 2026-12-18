@@ -490,6 +490,28 @@ io.on('connection', (socket) => {
 
     io.to(r).to(s).to(roomId).emit('receive_message', saved);
   });
+    // --- WebRTC 1-on-1 Audio/Video Call Signaling ---
+  socket.on('call_offer', ({ roomId, to, offer, callType }) => {
+    socket.to(roomId).emit('call_incoming', {
+      from: socket.user?.username || socket.id,
+      roomId,
+      offer,
+      callType, // 'audio' or 'video'
+    });
+  });
+
+  socket.on('call_answer', ({ roomId, answer }) => {
+    socket.to(roomId).emit('call_answered', { answer });
+  });
+
+  socket.on('call_ice_candidate', ({ roomId, candidate }) => {
+    socket.to(roomId).emit('call_ice_candidate', { candidate });
+  });
+
+  socket.on('call_end', ({ roomId }) => {
+    socket.to(roomId).emit('call_ended');
+  });
+
 });
 
 app.get('/', (_, res) => res.sendFile(path.join(__dirname, 'public', 'index_admin_id.html')));
