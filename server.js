@@ -496,5 +496,6 @@ app.get('/', (_, res) => res.sendFile(path.join(__dirname, 'public', 'index_admi
 
 mongoose.connect(process.env.MONGO_URI).then(async () => {
   await seedDefaults();
-  server.listen(process.env.PORT, () => console.log(`Whisper running at http://localhost:${process.env.PORT}`));
+  const PORT = process.env.PORT || 3000;
+  server.listen(PORT, '0.0.0.0', () => console.log(`Whisper running at http://localhost:${PORT}`));
 });
