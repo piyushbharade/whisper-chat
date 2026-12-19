@@ -205,7 +205,13 @@ const REPLIES = [
   'Got it. Ready for the next message.',
   'Ha, that one will be gone in a moment 👀'
 ];
-const EMOJIS = ['😊', '😂', '🔥', '✨', '👍', '🎉', '🤫', '💬'];
+const EMOJIS = [
+  '😊','😂','🤣','😄','😁','😅','😍','🥰','😎','🤔',
+  '😭','😤','🥳','🤩','🙏','👍','👎','👏','🙌','🤝',
+  '✌️','💪','❤️','🔥','✨','🎉','💯','✅','❌','⚠️',
+  '🤫','💬','🔒','🔑','🛡️','⏰','📎','📷','🚀','👀'
+];
+
 
 /* ---------- helpers ---------- */
 function avatar(name, url, cls = '') {
@@ -965,11 +971,77 @@ $('#composer').addEventListener('submit', e => {
   botReply(state.activeId);
 });
 
-$('#emoji-btn').addEventListener('click', () => {
+// Interactive Emoji Picker Popup
+(() => {
+  const btn = $('#emoji-btn');
   const input = $('#msg-input');
-  input.value += EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
-  input.focus();
-});
+  if (!btn || !input) return;
+
+  const picker = document.createElement('div');
+  picker.id = 'whisper-emoji-picker';
+  Object.assign(picker.style, {
+    display: 'none',
+    position: 'fixed',
+    zIndex: '9998',
+    background: '#ffffff',
+    border: '1px solid #e2e8f0',
+    borderRadius: '14px',
+    padding: '10px',
+    boxShadow: '0 12px 30px rgba(15, 23, 42, 0.16)',
+    gridTemplateColumns: 'repeat(8, 1fr)',
+    gap: '6px',
+    width: '296px',
+    maxHeight: '220px',
+    overflowY: 'auto'
+  });
+
+  EMOJIS.forEach((em) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.textContent = em;
+    Object.assign(item.style, {
+      fontSize: '20px',
+      background: 'transparent',
+      border: 'none',
+      borderRadius: '8px',
+      padding: '4px',
+      cursor: 'pointer',
+      lineHeight: '1.2'
+    });
+    item.addEventListener('mouseenter', () => (item.style.background = '#f1f5f9'));
+    item.addEventListener('mouseleave', () => (item.style.background = 'transparent'));
+    item.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+      input.value = input.value.slice(0, start) + em + input.value.slice(end);
+      input.focus();
+      input.selectionStart = input.selectionEnd = start + em.length;
+    });
+    picker.appendChild(item);
+  });
+
+  document.body.appendChild(picker);
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = picker.style.display === 'grid';
+    if (isOpen) {
+      picker.style.display = 'none';
+      return;
+    }
+    const rect = btn.getBoundingClientRect();
+    picker.style.display = 'grid';
+    picker.style.left = Math.max(12, Math.min(rect.left - 240, window.innerWidth - 310)) + 'px';
+    picker.style.bottom = window.innerHeight - rect.top + 10 + 'px';
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!picker.contains(e.target) && e.target !== btn) {
+      picker.style.display = 'none';
+    }
+  });
+})();
 
 /* Single ticker drives every countdown, ring, bar and the vanish animation */
 function tick() {
