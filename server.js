@@ -109,6 +109,19 @@ async function seedDefaults() {
       password: await bcrypt.hash('company@123', 10)
     });
   }
+  // 3. Company Admin for AITR1
+  if (!(await Admin.findOne({ username: 'aitr1_admin' }))) {
+    await Admin.create({
+      username: 'aitr1_admin',
+      name: 'AITR1 Admin',
+      email: 'admin@aitr1.edu.in',
+      adminId: 'ADM-3001',
+      companyId: 'AITR1',
+      role: 'company_admin',
+      password: await bcrypt.hash('aitr@123', 10)
+    });
+  }
+
 }
 
 /* --- EMPLOYEE AUTH & TEAMMATE DISCOVERY --- */
